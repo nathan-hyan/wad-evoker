@@ -1,7 +1,9 @@
 import os
 import re
 import shutil
+import tempfile
 import zipfile
+import db
 import titlepic
 import maplist
 
@@ -40,7 +42,11 @@ def _import_single(source_path):
     base_name = os.path.splitext(filename)[0]
     entry_dir = _make_entry_subdir(base_name)
     dest = os.path.join(entry_dir, filename)
-    shutil.copy2(source_path, dest)
+    try:
+        shutil.copy2(source_path, dest)
+    except OSError:
+        shutil.rmtree(entry_dir, ignore_errors=True)
+        raise
     _copy_matching_sidecars(os.path.dirname(source_path), filename, entry_dir)
     txt_meta = _find_and_parse_txt(entry_dir, filename)
     maps = maplist.extract_maps(dest)
@@ -55,66 +61,74 @@ def _import_single(source_path):
     }
 
 
-def _import_zip(zip_path):
-    zip_base = os.path.splitext(os.path.basename(zip_path))[0]
-    extract_dir = os.path.join(WAD_DIR, "_extract_tmp")
-    os.makedirs(extract_dir, exist_ok=True)
+def _walk_files(directory):
+    """Yield (root, name) for every file, skipping macOS resource-fork artifacts."""
+    for root, _, files in os.walk(directory):
+        if "__MACOSX" in root.split(os.sep):
+            continue
+        for f in files:
+            if not f.startswith("._"):
+                yield root, f
 
+
+def extract_zip(zip_path, extract_dir):
+    """Extract a ZIP into extract_dir and return the WAD/PK3 paths found in it."""
+    # zipfile drops absolute paths and ".." components and never creates
+    # symlinks, so members cannot be written outside extract_dir.
     with zipfile.ZipFile(zip_path, "r") as z:
         z.extractall(extract_dir)
+    return [
+        os.path.join(root, f)
+        for root, f in _walk_files(extract_dir)
+        if os.path.splitext(f)[1].lower() in (".wad", ".pk3")
+    ]
 
-    # Collect WAD/PK3 files from the extraction (skip macOS resource-fork artifacts)
-    wad_files = []
-    for root, _, files in os.walk(extract_dir):
-        if "__MACOSX" in root.split(os.sep):
-            continue
-        for f in files:
-            if f.startswith("._"):
-                continue
-            if os.path.splitext(f)[1].lower() in (".wad", ".pk3"):
-                wad_files.append((root, f))
 
-    if not wad_files:
-        shutil.rmtree(extract_dir, ignore_errors=True)
-        return []
-
-    # One subfolder for all WADs from this zip (they belong to the same release)
+def install_zip_wads(extract_dir, zip_base, wad_paths):
+    """
+    Copy the given WADs and every sidecar (.txt, .deh) of an extracted ZIP into
+    one new entry subfolder (they belong to the same release).
+    Returns (entry_dir, dest_paths).
+    """
     entry_dir = _make_entry_subdir(zip_base)
-
-    # Copy every sidecar file (.txt, .deh) from the entire extracted tree (skip macOS artifacts)
-    for root, _, files in os.walk(extract_dir):
-        if "__MACOSX" in root.split(os.sep):
-            continue
-        for f in files:
-            if f.startswith("._"):
-                continue
+    try:
+        for root, f in _walk_files(extract_dir):
             if os.path.splitext(f)[1].lower() in SIDECAR_EXTENSIONS:
-                src = os.path.join(root, f)
                 dst = os.path.join(entry_dir, f)
                 if not os.path.exists(dst):
-                    shutil.copy2(src, dst)
+                    shutil.copy2(os.path.join(root, f), dst)
 
-    # Copy each WAD into the entry subfolder
-    dest_paths = []
-    for root, f in wad_files:
-        src = os.path.join(root, f)
-        dest = _unique_dest_in_dir(f, entry_dir)
-        shutil.copy2(src, dest)
-        dest_paths.append(dest)
+        dest_paths = []
+        for src in wad_paths:
+            dest = _unique_dest_in_dir(os.path.basename(src), entry_dir)
+            shutil.copy2(src, dest)
+            dest_paths.append(dest)
+    except OSError:
+        shutil.rmtree(entry_dir, ignore_errors=True)
+        raise
+    return entry_dir, dest_paths
 
-    shutil.rmtree(extract_dir, ignore_errors=True)
 
-    # Auto-detect primary: WAD whose base name matches the zip name
-    primary = None
+def pick_primary(zip_base, dest_paths):
+    """Return the obvious primary WAD of a ZIP entry, or None if ambiguous."""
+    # WAD whose base name matches the zip name
     for p in dest_paths:
         if os.path.splitext(os.path.basename(p))[0].lower() == zip_base.lower():
-            primary = p
-            break
-
+            return p
     # Single-WAD zip — trivially the primary
-    if primary is None and len(dest_paths) == 1:
-        primary = dest_paths[0]
+    return dest_paths[0] if len(dest_paths) == 1 else None
 
+
+def _import_zip(zip_path):
+    zip_base = os.path.splitext(os.path.basename(zip_path))[0]
+
+    with tempfile.TemporaryDirectory(prefix="_extract_", dir=WAD_DIR) as extract_dir:
+        wad_files = extract_zip(zip_path, extract_dir)
+        if not wad_files:
+            return []
+        entry_dir, dest_paths = install_zip_wads(extract_dir, zip_base, wad_files)
+
+    primary = pick_primary(zip_base, dest_paths)
     if primary is None:
         # Multiple WADs, none matching zip name — caller must ask the user
         return [{
@@ -148,6 +162,27 @@ def _build_zip_result(entry_dir, primary_path, all_dest_paths):
 def finalize_zip_primary(entry_dir, primary_path, all_dest_paths):
     """Called after the user picks the primary WAD from a multi-WAD zip."""
     return _build_zip_result(entry_dir, primary_path, all_dest_paths)
+
+
+def add_to_library(result):
+    """Insert an import result into the DB. Returns the new row, or None."""
+    meta = result["metadata"]
+    wad = db.add_wad(
+        title=meta.get("title") or title_from_filename(result["filename"]),
+        filename=result["filename"],
+        filepath=result["filepath"],
+        author=meta.get("author"),
+        description=meta.get("description"),
+        year=meta.get("year"),
+        game=meta.get("game"),
+        map_count=meta.get("map_count"),
+        map_list=result.get("map_list"),
+        titlepic_path=result.get("titlepic_path"),
+        extra_wads=result.get("extra_wads"),
+    )
+    if wad and result.get("auto_warp"):
+        db.update_auto_warp(wad["id"], True)
+    return wad
 
 
 def _make_entry_subdir(name):

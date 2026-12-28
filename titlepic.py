@@ -101,8 +101,7 @@ def _from_pk3(pk3_path, cache_path):
             if wad_entries:
                 with tempfile.TemporaryDirectory() as tmpdir:
                     for entry in wad_entries:
-                        z.extract(entry, tmpdir)
-                        embedded = os.path.join(tmpdir, entry)
+                        embedded = z.extract(entry, tmpdir)
                         result = _from_wad(embedded, cache_path)
                         if result:
                             return result

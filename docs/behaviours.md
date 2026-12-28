@@ -9,8 +9,34 @@
 5. All `.txt` and `.deh` sidecar files from the ZIP are copied into the entry subfolder
 6. Each WAD is copied into the entry subfolder; its `.txt` sidecar (if found) is parsed for metadata
    - For single `.wad`/`.pk3` imports: subfolder is `wads/<filename_basename>/`, only matching-name sidecars are copied
-7. `db.add_wad(...)` is called — silently skips if filepath already exists (UNIQUE constraint)
+7. `wad_importer.add_to_library(result)` calls `db.add_wad(...)` — silently skips if filepath already exists (UNIQUE constraint)
 8. Library list and Recent bar are refreshed
+
+---
+
+## Headless import (`cli.py`)
+
+`WadEvoker.AppImage --import FILE... [--check]` (or `python main.py ...`). No window, no Qt, no update check. Source files are never moved or deleted.
+
+- Duplicates are detected by SHA-256 content against every file the library references (`filepath` and `extra_wads`). Files left on disk after "Remove from Library" do not count. The GUI import does not do this check.
+- ZIP: only new WADs are copied, into one entry. Duplicates that are already in the library are linked into that entry's `extra_wads`, not copied.
+- No prompts: a WAD without maps is marked as gameplay mod (the GUI dialog's default). If no WAD in a ZIP matches the ZIP name, the largest WAD with maps is primary.
+- `--check` writes nothing to the config directory.
+- Exit code: `0` no errors, `1` at least one file errored, `2` bad arguments (no JSON).
+
+```json
+{"check": false, "ok": true, "files": [
+  {"path": "/abs/pack.zip", "status": "imported", "code": null, "reason": null, "wads": [
+    {"name": "maps/beta.wad", "status": "imported", "reason": null, "id": 2},
+    {"name": "old.wad", "status": "duplicate", "reason": "same content as /…/old.wad", "id": 1}
+  ]}
+]}
+```
+
+- `status`: `imported`, `new` (check mode), `duplicate` or `error`. A file is `error` if any WAD in it errored, else `imported`/`new` if any WAD was, else `duplicate`.
+- `code` (errored files only): `not_found`, `unsupported`, `no_wads`, `failed`.
+- `id`: library entry id; `null` for `new`, `error` and repeats not yet in the library.
+- It is safe to move a source file away when its `status` is not `error` (and the run was not `--check`).
 
 ---
 

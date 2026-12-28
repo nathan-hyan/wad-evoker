@@ -300,24 +300,8 @@ class MainWindow(QMainWindow):
                 r = self._pick_primary_wad(r)
                 if r is None:
                     continue
-            meta = r["metadata"]
-            title = meta.get("title") or wad_importer.title_from_filename(r["filename"])
-            wad = db.add_wad(
-                title=title,
-                filename=r["filename"],
-                filepath=r["filepath"],
-                author=meta.get("author"),
-                description=meta.get("description"),
-                year=meta.get("year"),
-                game=meta.get("game"),
-                map_count=meta.get("map_count"),
-                map_list=r.get("map_list"),
-                titlepic_path=r.get("titlepic_path"),
-                extra_wads=r.get("extra_wads"),
-            )
+            wad = wad_importer.add_to_library(r)
             if wad:
-                if r.get("auto_warp"):
-                    db.update_auto_warp(wad["id"], True)
                 # Detect potential gameplay mod (no maps)
                 has_maps = bool((r.get("map_list") or "").strip())
                 if not has_maps:

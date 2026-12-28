@@ -34,6 +34,14 @@ python main.py
 3. Click **＋ Add WAD** or drag a `.wad` / `.pk3` / `.zip` onto the window
 4. Select a WAD from the library and click **▶ LAUNCH**
 
+## Command-line import
+
+```bash
+WadEvoker.AppImage --import FILE... [--check]
+```
+
+Imports without opening a window and prints JSON. `--check` only reports what is new or duplicate. Details in [`docs/behaviours.md`](docs/behaviours.md).
+
 ## File storage
 
 Imported WADs are copied to `~/.config/wad-evoker/wads/`.  

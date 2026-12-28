@@ -23,6 +23,7 @@ Dark, terminal-aesthetic UI. Linux-native, but cross-platform via PyQt6 (Windows
 ```
 wad-evoker/
 ├── main.py                  # Entry point — boots QApplication, inits DB, shows MainWindow
+├── cli.py                   # Headless `--import FILE... [--check]` with JSON output (no Qt)
 ├── db.py                    # All SQLite logic (CRUD for wads + tags)
 ├── titlepic.py              # TITLEPIC extraction: WAD (omgifol) + PK3 (zip strategies) → cached PNG
 ├── maplist.py               # Map list extraction: WAD/PK3 via omgifol, MAPINFO/ZMAPINFO/UMAPINFO parsing
@@ -59,6 +60,12 @@ wad-evoker/
 | [`docs/ui.md`](docs/ui.md)                     | Styling tokens, shared UI components (`StyledCheckBox`)    |
 | [`docs/roadmap.md`](docs/roadmap.md)           | Implemented features checklist, planned/nice-to-have items |
 | [`docs/bugs.md`](docs/bugs.md)                 | Known bugs and fix history with root cause analysis        |
+
+---
+
+## Future possibility (not planned work, do not implement unasked)
+
+Let Wad Evoker manage WADs that live in other folders (e.g. a network share such as `Games/Doom/PWADS`) instead of only its internal `~/.config/wad-evoker/wads/`.
 
 ---
 

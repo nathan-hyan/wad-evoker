@@ -26,6 +26,8 @@
 
 ## Planned / Nice-to-Haves
 
+- [x] **Headless import** — `--import FILE... [--check]`, JSON on stdout, content-based duplicate detection. See `behaviours.md`.
+- [ ] **External WAD folders** (future possibility only) — manage WADs from other folders (e.g. a network share such as `Games/Doom/PWADS`) instead of only the internal `wads/` folder.
 - [x] **Multiple named source port profiles** — `sourceport.py` supports multiple profiles stored as `[sourceport_N]` sections in `config.ini` with full CRUD. The active profile persists across sessions via `[sourceport] active`. Legacy single-binary configs are auto-migrated on first load. Settings dialog provides a profile list with add/edit/delete. A `QComboBox` in the status bar (bottom-right) shows the active profile and allows switching. Launch uses the active profile's binary.
 - [x] **Time played tracking** — `play_duration_seconds INTEGER DEFAULT 0` in `wads` table. A `ProcessWatcher` (`QThread`) monitors each launched subprocess; on exit it adds the elapsed seconds to the cumulative total and updates `last_played`. Re-launching a WAD while it's already running is blocked. Displayed as a `TIME PLAYED` meta row in the detail panel (e.g. `2h 34m`).
 - [ ] **Screenshot support** — store screenshot paths, display in detail panel
